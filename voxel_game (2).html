@@ -1,0 +1,1810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VoxelCraft: Multiplayer Biome Sandbox</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            overflow: hidden;
+            user-select: none;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.5);
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-white relative h-screen w-screen">
+
+    <!-- Loading Screen -->
+    <div id="loading-screen" class="absolute inset-0 bg-slate-900 z-50 flex flex-col items-center justify-center transition-all duration-1000">
+        <div class="relative flex flex-col items-center">
+            <div class="w-16 h-16 relative transform-gpu rotate-45 animate-bounce mb-8">
+                <div class="absolute inset-0 bg-emerald-500 rounded-lg opacity-85 border border-emerald-300 shadow-lg shadow-emerald-500/30"></div>
+                <div class="absolute inset-0 bg-emerald-600 rounded-lg transform translate-y-3 -translate-x-3 opacity-60"></div>
+            </div>
+            <h1 class="text-3xl font-extrabold tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-teal-400">VOXEL ENGINE 3D</h1>
+            <p id="loading-status" class="text-slate-400 mt-2 text-sm">Compiling shaders & syncing with multiplayer cloud...</p>
+            <div class="w-64 bg-slate-800 h-1.5 rounded-full mt-6 overflow-hidden">
+                <div id="loading-bar" class="bg-gradient-to-r from-emerald-500 to-teal-400 h-full w-0 transition-all duration-200"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD Overlay -->
+    <div id="hud" class="absolute inset-0 pointer-events-none z-10 flex flex-col justify-between p-6 opacity-0 transition-opacity duration-300">
+        <!-- Top Stats / Controls Header -->
+        <div class="flex justify-between items-start w-full">
+            <div class="flex flex-col gap-3">
+                <div class="bg-slate-900/80 backdrop-blur-md border border-slate-800/80 rounded-2xl px-5 py-3 pointer-events-auto flex items-center gap-6 shadow-2xl">
+                    <div>
+                        <span class="text-xs text-slate-400 font-semibold block uppercase tracking-wider">Coordinates</span>
+                        <span id="player-coords" class="font-mono text-sm text-emerald-400 font-bold">X: 0 | Y: 0 | Z: 0</span>
+                    </div>
+                    <div class="h-8 w-px bg-slate-800"></div>
+                    <div>
+                        <span class="text-xs text-slate-400 font-semibold block uppercase tracking-wider">Engine Perf</span>
+                        <span id="fps-counter" class="font-mono text-sm text-sky-400 font-bold">-- FPS</span>
+                    </div>
+                    <div class="h-8 w-px bg-slate-800"></div>
+                    <div>
+                        <span class="text-xs text-slate-400 font-semibold block uppercase tracking-wider">Server Status</span>
+                        <span id="connection-badge" class="font-bold text-sm text-amber-500">Connecting...</span>
+                    </div>
+                </div>
+
+                <!-- Active Online Players Panel -->
+                <div class="bg-slate-900/85 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 pointer-events-auto shadow-2xl w-64 max-h-48 overflow-y-auto">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xs font-bold tracking-wider text-slate-400 uppercase">Online Players</span>
+                        <span id="player-count" class="bg-slate-850 px-2 py-0.5 rounded text-[10px] font-mono text-emerald-400">1 Online</span>
+                    </div>
+                    <div id="active-players-list" class="space-y-1.5 text-xs text-slate-300">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <span class="font-medium truncate">You</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings & Toggles Panel -->
+            <div class="bg-slate-900/80 backdrop-blur-md border border-slate-800/80 rounded-2xl p-4 pointer-events-auto shadow-2xl flex flex-col gap-3.5 w-72">
+                <h3 class="text-sm font-bold tracking-wide text-slate-300 flex items-center justify-between">
+                    <span>RENDER PIPELINE</span>
+                    <span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/20 text-emerald-400 font-extrabold">Active</span>
+                </h3>
+                
+                <div class="space-y-3 text-xs">
+                    <!-- SSAO Toggle -->
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-300">Ambient Occlusion (SSAO)</span>
+                        <button id="toggle-ssao" class="w-10 h-5 bg-emerald-500 rounded-full p-0.5 transition-colors focus:outline-none pointer-events-auto relative">
+                            <span class="block w-4 h-4 rounded-full bg-white transition-transform transform translate-x-5" id="ssao-dot"></span>
+                        </button>
+                    </div>
+                    <!-- SSR Toggle -->
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-300">Screen Reflections (SSR)</span>
+                        <button id="toggle-ssr" class="w-10 h-5 bg-emerald-500 rounded-full p-0.5 transition-colors focus:outline-none pointer-events-auto relative">
+                            <span class="block w-4 h-4 rounded-full bg-white transition-transform transform translate-x-5" id="ssr-dot"></span>
+                        </button>
+                    </div>
+                    <!-- Perspective Toggle -->
+                    <div class="flex items-center justify-between border-t border-slate-800 pt-3">
+                        <span class="text-slate-300 flex items-center gap-1.5">
+                            <span>3rd Person View</span>
+                            <span class="text-[10px] text-slate-500 font-mono">(C)</span>
+                        </span>
+                        <button id="toggle-camera" class="w-10 h-5 bg-slate-700 rounded-full p-0.5 transition-colors focus:outline-none pointer-events-auto relative">
+                            <span class="block w-4 h-4 rounded-full bg-white transition-transform transform translate-x-0" id="camera-dot"></span>
+                        </button>
+                    </div>
+                    <!-- Flying Toggle -->
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-300 flex items-center gap-1.5">
+                            <span>Flying Mode</span>
+                            <span class="text-[10px] text-slate-500 font-mono">(F)</span>
+                        </span>
+                        <button id="toggle-fly" class="w-10 h-5 bg-slate-700 rounded-full p-0.5 transition-colors focus:outline-none pointer-events-auto relative">
+                            <span class="block w-4 h-4 rounded-full bg-white transition-transform transform translate-x-0" id="fly-dot"></span>
+                        </button>
+                    </div>
+                    <!-- Cycle speed slider -->
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between text-slate-400 text-[11px]">
+                            <span>Time of Day Speed</span>
+                            <span id="cycle-val" class="font-mono text-emerald-400">1x</span>
+                        </div>
+                        <input type="range" id="cycle-speed" min="0" max="5" step="0.5" value="1" class="w-full accent-emerald-500 bg-slate-800 rounded-lg appearance-none h-1 cursor-pointer">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Crosshair UI for Precision target -->
+        <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center">
+            <div class="w-5 h-0.5 bg-white/80 absolute"></div>
+            <div class="h-5 w-0.5 bg-white/80 absolute"></div>
+            <div class="w-2 h-2 border border-black/40 bg-emerald-400 rounded-full absolute shadow-lg shadow-emerald-400/80"></div>
+        </div>
+
+        <!-- Hotbar & Selectable Blocks -->
+        <div class="w-full flex flex-col items-center gap-4">
+            <!-- Active Notification Banner -->
+            <div id="toast-banner" class="bg-slate-900/90 border border-emerald-500/30 text-emerald-400 text-xs py-2 px-4 rounded-xl shadow-xl flex items-center gap-2 transform translate-y-10 opacity-0 transition-all duration-300">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+                <span id="toast-message">Water source placed!</span>
+            </div>
+
+            <!-- Block Inventory bar -->
+            <div class="bg-slate-900/90 backdrop-blur-lg border border-slate-800 rounded-3xl p-3 pointer-events-auto shadow-2xl flex items-center gap-2">
+                <div id="hotbar" class="flex gap-2">
+                    <!-- Injected dynamically by JavaScript -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Click to Play Overlay Screen -->
+    <div id="blocker" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30 flex flex-col items-center justify-center text-center p-6">
+        <div class="max-w-md bg-slate-900/90 border border-slate-800 rounded-3xl p-8 shadow-2xl transform scale-100 transition-transform duration-300">
+            <h2 class="text-3xl font-extrabold tracking-tight text-white mb-2">VOXEL SANDBOX</h2>
+            <p class="text-emerald-400 text-sm font-semibold tracking-wide uppercase mb-6">Multi-Biome & Multiplayer World</p>
+            
+            <div class="mb-6 space-y-3.5 text-left pointer-events-auto">
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1.5 tracking-wider">Choose Nickname</label>
+                    <input type="text" id="username-input" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500 transition-colors" placeholder="VoxelExplorer" maxlength="15">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1.5 tracking-wider">Player Mesh Color</label>
+                    <div class="flex gap-2" id="color-picker">
+                        <!-- Colors populated via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-4 text-left text-xs space-y-2 mb-6 text-slate-300 leading-relaxed">
+                <div class="flex justify-between border-b border-slate-800/50 pb-1.5"><span class="font-bold text-slate-400">WASD / Space / Shift</span> <span>Move, Jump, Descend</span></div>
+                <div class="flex justify-between border-b border-slate-800/50 pb-1.5"><span class="font-bold text-slate-400">Left Click</span> <span>Destroy block</span></div>
+                <div class="flex justify-between border-b border-slate-800/50 pb-1.5"><span class="font-bold text-slate-400">Right Click</span> <span class="text-emerald-400 font-bold">Build block</span></div>
+                <div class="flex justify-between border-b border-slate-800/50 pb-1.5"><span class="font-bold text-slate-400">Keys 1 - 9</span> <span>Change selected voxel</span></div>
+                <div class="flex justify-between border-b border-slate-800/50 pb-1.5"><span class="font-bold text-slate-400">Key 'C'</span> <span class="text-emerald-400 font-bold">Toggle Camera (3rd Person)</span></div>
+                <div class="flex justify-between"><span class="font-bold text-slate-400">Key 'F'</span> <span class="text-sky-400 font-semibold">Toggle Flight Mode</span></div>
+            </div>
+
+            <button id="play-button" class="w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 active:scale-95 transition-all text-slate-950 font-bold py-4 px-8 rounded-2xl shadow-lg shadow-emerald-500/20 text-md tracking-wider">
+                JOIN MULTIPLAYER WORLD
+            </button>
+            <p class="text-[10px] text-slate-500 mt-3">ESC key pauses game and releases mouse cursor.</p>
+        </div>
+    </div>
+
+    <!-- Main Game Canvas Container -->
+    <div id="canvas-container" class="absolute inset-0"></div>
+
+    <!-- Import Map for Three.js -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.module.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.147.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <!-- Main Game Architecture -->
+    <script type="module">
+        import * as THREE from 'three';
+        import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+
+        // Initialize Firebase
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, getDoc, collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ==========================================
+        // CONSTANTS & GAME PARAMETERS
+        // ==========================================
+        const GRID_SIZE_X = 64;
+        const GRID_SIZE_Z = 64;
+        const GRID_SIZE_Y = 24;
+        const CHUNK_Y_WATER = 4;
+
+        const worldBlocks = new Uint8Array(GRID_SIZE_X * GRID_SIZE_Y * GRID_SIZE_Z);
+
+        const BLOCK_TYPES = {
+            AIR: 0,
+            GRASS: 1,
+            DIRT: 2,
+            STONE: 3,
+            WOOD: 4,
+            LEAVES: 5,
+            GLASS: 6,
+            GOLD: 7,
+            SAND: 8,
+            SNOW: 9,
+            CACTUS: 10,
+            WATER: 11
+        };
+
+        const BLOCK_CONFIG = {
+            [BLOCK_TYPES.GRASS]:  { name: "Grass Block",   color: "#4ade80", reflectivity: 0.0,  opacity: 1.0 },
+            [BLOCK_TYPES.DIRT]:   { name: "Rich Soil",     color: "#78350f", reflectivity: 0.0,  opacity: 1.0 },
+            [BLOCK_TYPES.STONE]:  { name: "Granite Stone", color: "#64748b", reflectivity: 0.1,  opacity: 1.0 },
+            [BLOCK_TYPES.WOOD]:   { name: "Oak Log",       color: "#451a03", reflectivity: 0.0,  opacity: 1.0 },
+            [BLOCK_TYPES.LEAVES]: { name: "Dense Foliage", color: "#15803d", reflectivity: 0.0,  opacity: 0.9 },
+            [BLOCK_TYPES.GLASS]:  { name: "Crystal Glass", color: "#ffffff", reflectivity: 0.65, opacity: 0.45 },
+            [BLOCK_TYPES.GOLD]:   { name: "Polished Gold", color: "#facc15", reflectivity: 0.95, opacity: 1.0 },
+            [BLOCK_TYPES.SAND]:   { name: "Dune Sand",     color: "#eab308", reflectivity: 0.0,  opacity: 1.0 },
+            [BLOCK_TYPES.SNOW]:   { name: "Powder Snow",   color: "#f1f5f9", reflectivity: 0.05, opacity: 1.0 },
+            [BLOCK_TYPES.CACTUS]: { name: "Desert Cactus", color: "#16a34a", reflectivity: 0.0,  opacity: 1.0 },
+            [BLOCK_TYPES.WATER]:  { name: "Reflective Water", color: "#3b82f6", reflectivity: 0.85, opacity: 0.6 }
+        };
+
+        const AVATAR_COLORS = [
+            '#ef4444', '#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ec4899', '#14b8a6', '#f43f5e'
+        ];
+
+        let activeSelectedBlock = BLOCK_TYPES.GRASS;
+        let localPlayerName = "VoxelPlayer_" + Math.floor(Math.random() * 900 + 100);
+        let localPlayerColor = AVATAR_COLORS[Math.floor(Math.random() * AVATAR_COLORS.length)];
+
+        // ==========================================
+        // ENGINE STATE VARIABLES
+        // ==========================================
+        let scene, camera, renderer, depthTarget;
+        let mainMesh, transparentMesh;
+        let controls;
+        let composerMaterial;
+        let skyMesh, sunLight;
+        let timeOfDay = 0.35; // Bright daytime
+        let outlineBox; // Precision box highlighting targeted voxel
+        let cameraPerspective = 'first'; // 'first' or 'third'
+        let localPlayerModel; // 3D Humanoid representation
+
+        // Player Physics
+        const player = {
+            position: new THREE.Vector3(GRID_SIZE_X / 2, 12, GRID_SIZE_Z / 2),
+            velocity: new THREE.Vector3(),
+            height: 1.75, // Camera eye height relative to feet
+            radius: 0.35,
+            isFlying: false,
+            isOnGround: false,
+            speed: {
+                walk: 0.12,
+                fly: 0.22
+            }
+        };
+
+        const keysPressed = {};
+        let frameCount = 0;
+        let lastTime = performance.now();
+        let postProcessingOptions = {
+            ssao: true,
+            ssr: true,
+            cycleSpeed: 0.4
+        };
+
+        // ==========================================
+        // MULTIPLAYER & DATABASE STATE (FIRESTORE)
+        // ==========================================
+        let db, auth;
+        let userId = null;
+        let isMultiplayerOnline = false;
+        let lastPositionUploadTime = 0;
+        const uploadInterval = 120; // Throttle state sync to ~8Hz to avoid quota limits
+        const otherPlayersMap = {}; // userId -> { mesh, targetPos, targetRotY, name, color, lastActive }
+
+        // Fetch custom Firebase config if available or fallback
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'voxel-multiplayer-v1';
+        let firebaseApp;
+
+        // ==========================================
+        // INIT PROCEDURES
+        // ==========================================
+        window.onload = function() {
+            setupCustomUIs();
+            updateLoadingBar(10);
+            initializeFirebaseEngine();
+        };
+
+        function updateLoadingBar(percent, statusText) {
+            document.getElementById('loading-bar').style.width = percent + '%';
+            if (statusText) {
+                document.getElementById('loading-status').innerText = statusText;
+            }
+        }
+
+        function setupCustomUIs() {
+            // Setup Nickname input
+            const nameInput = document.getElementById('username-input');
+            nameInput.value = localPlayerName;
+            nameInput.addEventListener('input', (e) => {
+                localPlayerName = e.target.value.trim() || "VoxelExplorer";
+            });
+
+            // Color picker
+            const container = document.getElementById('color-picker');
+            AVATAR_COLORS.forEach(color => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = `w-7 h-7 rounded-full border-2 transition-all cursor-pointer ${color === localPlayerColor ? 'border-white scale-110' : 'border-transparent'}`;
+                btn.style.backgroundColor = color;
+                btn.addEventListener('click', () => {
+                    localPlayerColor = color;
+                    Array.from(container.children).forEach(el => el.classList.remove('border-white', 'scale-110'));
+                    btn.classList.add('border-white', 'scale-110');
+                    
+                    // Rebuild local avatar color instantly on selection
+                    if (localPlayerModel) {
+                        scene.remove(localPlayerModel);
+                        localPlayerModel = createPlayerModel(localPlayerColor);
+                        scene.add(localPlayerModel);
+                    }
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        async function initializeFirebaseEngine() {
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    const firebaseConfig = JSON.parse(__firebase_config);
+                    firebaseApp = initializeApp(firebaseConfig);
+                    auth = getAuth(firebaseApp);
+                    db = getFirestore(firebaseApp);
+
+                    updateLoadingBar(25, "Authenticating secure player credentials...");
+
+                    // RULE 3 - Authenticate first
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        await signInWithCustomToken(auth, __initial_auth_token);
+                    } else {
+                        await signInAnonymously(auth);
+                    }
+
+                    onAuthStateChanged(auth, (user) => {
+                        if (user) {
+                            userId = user.uid;
+                            isMultiplayerOnline = true;
+                            document.getElementById('connection-badge').className = "font-bold text-sm text-emerald-400";
+                            document.getElementById('connection-badge').innerText = "Online Cluster";
+                            startMultiplayerSubscriptions();
+                        } else {
+                            startLocalSandbox();
+                        }
+                    });
+                } else {
+                    console.log("Firebase config not found. Falling back to local sandbox.");
+                    startLocalSandbox();
+                }
+            } catch (err) {
+                console.warn("Could not initiate Multiplayer cluster connection. Running in local sandbox.", err);
+                startLocalSandbox();
+            }
+        }
+
+        function startLocalSandbox() {
+            isMultiplayerOnline = false;
+            document.getElementById('connection-badge').className = "font-bold text-sm text-slate-500";
+            document.getElementById('connection-badge').innerText = "Local Sandbox";
+            initEngine();
+        }
+
+        // ==========================================
+        // MULTIPLAYER SYNC PROCEDURES
+        // ==========================================
+        function startMultiplayerSubscriptions() {
+            updateLoadingBar(45, "Loading dynamic block databases...");
+
+            // Query existing block edits
+            const editsCollection = collection(db, 'artifacts', appId, 'public', 'data', 'block_edits');
+            
+            // Realtime listening for block edits (RULE 2: No complex queries)
+            onSnapshot(editsCollection, (snapshot) => {
+                snapshot.docChanges().forEach((change) => {
+                    if (change.type === "added" || change.type === "modified") {
+                        const data = change.doc.data();
+                        if (data && typeof data.x === 'number') {
+                            setBlock(data.x, data.y, data.z, data.blockType);
+                        }
+                    }
+                });
+                compileVoxelChunk();
+            }, (error) => {
+                console.error("Firestore Block sync error", error);
+            });
+
+            // Realtime listening for other players in active cluster
+            const playersCollection = collection(db, 'artifacts', appId, 'public', 'data', 'players');
+            onSnapshot(playersCollection, (snapshot) => {
+                const activeIds = new Set();
+                snapshot.forEach((doc) => {
+                    const id = doc.id;
+                    if (id === userId) return; // Skip local player
+                    
+                    const pData = doc.data();
+                    if (!pData) return;
+
+                    // Clean inactive players
+                    const age = Date.now() - (pData.lastActive || 0);
+                    if (age > 20000) return; // Ignore if updated more than 20s ago
+
+                    activeIds.add(id);
+                    updateRemotePlayerMesh(id, pData);
+                });
+
+                // Clear missing remote players
+                for (const pid in otherPlayersMap) {
+                    if (!activeIds.has(pid)) {
+                        scene.remove(otherPlayersMap[pid].mesh);
+                        delete otherPlayersMap[pid];
+                    }
+                }
+
+                updatePlayerListUI();
+            }, (error) => {
+                console.error("Firestore players sync error", error);
+            });
+
+            initEngine();
+        }
+
+        function updateRemotePlayerMesh(pid, data) {
+            if (!otherPlayersMap[pid]) {
+                // Initialize upgraded Minecraft-style player representation for remote clusters
+                const model = createPlayerModel(data.color || '#3b82f6');
+                scene.add(model);
+
+                otherPlayersMap[pid] = {
+                    mesh: model,
+                    targetPos: new THREE.Vector3(data.x, data.y, data.z),
+                    targetRotY: data.ry || 0,
+                    name: data.name || "Explorer",
+                    color: data.color || '#3b82f6',
+                    lastActive: Date.now()
+                };
+            } else {
+                const op = otherPlayersMap[pid];
+                
+                // If color has changed dynamically, update model
+                if (op.color !== data.color) {
+                    scene.remove(op.mesh);
+                    op.mesh = createPlayerModel(data.color || '#3b82f6');
+                    scene.add(op.mesh);
+                    op.color = data.color;
+                }
+                
+                op.targetPos.set(data.x, data.y, data.z);
+                op.targetRotY = data.ry || 0;
+                op.name = data.name || "Explorer";
+                op.lastActive = Date.now();
+            }
+        }
+
+        function updatePlayerListUI() {
+            const listContainer = document.getElementById('active-players-list');
+            listContainer.innerHTML = '';
+
+            // Add self
+            const localDiv = document.createElement('div');
+            localDiv.className = "flex items-center justify-between";
+            localDiv.innerHTML = `
+                <div class="flex items-center gap-2 truncate">
+                    <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${localPlayerColor}"></span>
+                    <span class="font-bold truncate">${localPlayerName} <span class="text-slate-500 font-normal">(You)</span></span>
+                </div>
+            `;
+            listContainer.appendChild(localDiv);
+
+            // Add other online clusters
+            let count = 1;
+            for (const pid in otherPlayersMap) {
+                const op = otherPlayersMap[pid];
+                const item = document.createElement('div');
+                item.className = "flex items-center justify-between";
+                item.innerHTML = `
+                    <div class="flex items-center gap-2 truncate">
+                        <span class="w-2.5 h-2.5 rounded-full" style="background-color: ${op.color}"></span>
+                        <span class="font-medium truncate">${op.name}</span>
+                    </div>
+                `;
+                listContainer.appendChild(item);
+                count++;
+            }
+
+            document.getElementById('player-count').innerText = `${count} Online`;
+        }
+
+        async function syncLocalPlayerStateToCloud() {
+            if (!isMultiplayerOnline || !userId) return;
+            const now = Date.now();
+            if (now - lastPositionUploadTime < uploadInterval) return;
+            lastPositionUploadTime = now;
+
+            const playerDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'players', userId);
+            try {
+                // Fetch camera look yaw rotation to share look direction
+                const cameraForward = new THREE.Vector3();
+                camera.getWorldDirection(cameraForward);
+                const ry = Math.atan2(cameraForward.x, cameraForward.z);
+
+                await setDoc(playerDocRef, {
+                    name: localPlayerName,
+                    color: localPlayerColor,
+                    x: player.position.x,
+                    y: player.position.y - player.height, // feet coordinates
+                    z: player.position.z,
+                    ry: ry,
+                    lastActive: now
+                }, { merge: true });
+            } catch (err) {
+                console.error("Failed uploading local player translation: ", err);
+            }
+        }
+
+        async function uploadBlockEdit(x, y, z, blockType) {
+            if (!isMultiplayerOnline || !userId) return;
+            const docId = `edit_${x}_${y}_${z}`;
+            const blockRef = doc(db, 'artifacts', appId, 'public', 'data', 'block_edits', docId);
+            try {
+                await setDoc(blockRef, {
+                    x, y, z,
+                    blockType,
+                    createdBy: userId,
+                    timestamp: serverTimestamp()
+                });
+            } catch (err) {
+                console.error("Failed uploading block modifications: ", err);
+            }
+        }
+
+        // ==========================================
+        // MULTI-BIOME WORLD GENERATION
+        // ==========================================
+        function getBlockIndex(x, y, z) {
+            if (x < 0 || x >= GRID_SIZE_X || y < 0 || y >= GRID_SIZE_Y || z < 0 || z >= GRID_SIZE_Z) return -1;
+            return x + y * GRID_SIZE_X + z * GRID_SIZE_X * GRID_SIZE_Y;
+        }
+
+        function getBlock(x, y, z) {
+            const idx = getBlockIndex(x, y, z);
+            return idx === -1 ? BLOCK_TYPES.AIR : worldBlocks[idx];
+        }
+
+        function setBlock(x, y, z, val) {
+            const idx = getBlockIndex(x, y, z);
+            if (idx !== -1) {
+                worldBlocks[idx] = val;
+            }
+        }
+
+        // Expanded multi-frequency noise calculations for Biomes
+        function generateProceduralTerrainMaps(x, z) {
+            // Base Elevation Noise
+            const e1 = Math.sin(x * 0.05) * Math.cos(z * 0.05) * 4.0;
+            const e2 = Math.sin(x * 0.12 + 1.0) * Math.sin(z * 0.1 - 2.0) * 2.0;
+            const e3 = Math.cos(x * 0.02) * Math.sin(z * 0.02) * 8.0;
+            const elevation = GRID_SIZE_Y * 0.45 + e1 + e2 + e3;
+
+            // Moisture / Temperature Noise to define Forest, Desert, and Mountains
+            const m1 = Math.sin(x * 0.03 + 5.0) * Math.cos(z * 0.03 + 12.0) * 0.5 + 0.5;
+            const m2 = Math.cos(x * 0.08) * Math.cos(z * 0.08) * 0.1;
+            const moisture = m1 + m2;
+
+            return { elevation: Math.floor(elevation), moisture: moisture };
+        }
+
+        function generateTerrain() {
+            updateLoadingBar(60, "Shaping procedural biomes...");
+            for (let x = 0; x < GRID_SIZE_X; x++) {
+                for (let z = 0; z < GRID_SIZE_Z; z++) {
+                    const map = generateProceduralTerrainMaps(x, z);
+                    let targetHeight = Math.max(2, Math.min(GRID_SIZE_Y - 5, map.elevation));
+
+                    // Define Biome Type
+                    let biome = "FOREST";
+                    if (targetHeight >= GRID_SIZE_Y - 8) {
+                        biome = "MOUNTAIN";
+                    } else if (map.moisture < 0.35) {
+                        biome = "DESERT";
+                    }
+
+                    for (let y = 0; y < GRID_SIZE_Y; y++) {
+                        if (y <= targetHeight) {
+                            if (biome === "MOUNTAIN") {
+                                // Mountains: Granite covered with Snow tops
+                                if (y === targetHeight) {
+                                    setBlock(x, y, z, BLOCK_TYPES.SNOW);
+                                } else if (y > targetHeight - 3) {
+                                    setBlock(x, y, z, BLOCK_TYPES.STONE);
+                                } else {
+                                    setBlock(x, y, z, BLOCK_TYPES.STONE);
+                                }
+                            } else if (biome === "DESERT") {
+                                // Desert: Endless golden dunes
+                                if (y === targetHeight) {
+                                    setBlock(x, y, z, BLOCK_TYPES.SAND);
+                                } else if (y > targetHeight - 3) {
+                                    setBlock(x, y, z, BLOCK_TYPES.SAND);
+                                } else {
+                                    setBlock(x, y, z, BLOCK_TYPES.STONE);
+                                }
+                            } else {
+                                // Standard Plains/Forest
+                                if (y === targetHeight) {
+                                    setBlock(x, y, z, BLOCK_TYPES.GRASS);
+                                } else if (y > targetHeight - 3) {
+                                    setBlock(x, y, z, BLOCK_TYPES.DIRT);
+                                } else {
+                                    setBlock(x, y, z, BLOCK_TYPES.STONE);
+                                }
+                            }
+                        } else if (y <= CHUNK_Y_WATER) {
+                            setBlock(x, y, z, BLOCK_TYPES.WATER);
+                        } else {
+                            setBlock(x, y, z, BLOCK_TYPES.AIR);
+                        }
+                    }
+
+                    // Procedural trees and cacti flora placements
+                    if (targetHeight > CHUNK_Y_WATER + 1 && x > 2 && x < GRID_SIZE_X - 3 && z > 2 && z < GRID_SIZE_Z - 3) {
+                        if (biome === "FOREST" && Math.random() < 0.04) {
+                            // Oak Forest Trees
+                            const treeHeight = 4 + Math.floor(Math.random() * 3);
+                            for (let ty = 1; ty <= treeHeight; ty++) {
+                                setBlock(x, targetHeight + ty, z, BLOCK_TYPES.WOOD);
+                            }
+                            const ly = targetHeight + treeHeight;
+                            for (let lx = -2; lx <= 2; lx++) {
+                                for (let lz = -2; lz <= 2; lz++) {
+                                    for (let lzp = -1; lzp <= 1; lzp++) {
+                                        if (Math.abs(lx) === 2 && Math.abs(lz) === 2 && Math.random() < 0.4) continue;
+                                        if (getBlock(x + lx, ly + lzp, z + lz) === BLOCK_TYPES.AIR) {
+                                            setBlock(x + lx, ly + lzp, z + lz, BLOCK_TYPES.LEAVES);
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (biome === "DESERT" && Math.random() < 0.02) {
+                            // Cacti
+                            const cactusHeight = 2 + Math.floor(Math.random() * 2);
+                            for (let cy = 1; cy <= cactusHeight; cy++) {
+                                setBlock(x, targetHeight + cy, z, BLOCK_TYPES.CACTUS);
+                            }
+                            // Cactus branches
+                            if (Math.random() < 0.5) {
+                                setBlock(x + 1, targetHeight + cactusHeight, z, BLOCK_TYPES.CACTUS);
+                            } else {
+                                setBlock(x - 1, targetHeight + cactusHeight, z, BLOCK_TYPES.CACTUS);
+                            }
+                        }
+                    }
+                }
+            }
+            updateLoadingBar(80, "Assembling rendering chunks...");
+        }
+
+        // Dynamic Chunk Meshing - Merges all cubes into unified geometries for max performance
+        function compileVoxelChunk() {
+            if (mainMesh) scene.remove(mainMesh);
+            if (transparentMesh) scene.remove(transparentMesh);
+
+            const solidPositions = [];
+            const solidNormals = [];
+            const solidColors = [];
+            const solidReflectivities = [];
+            const solidUVs = [];
+
+            const transPositions = [];
+            const transNormals = [];
+            const transColors = [];
+            const transReflectivities = [];
+            const transUVs = [];
+
+            const directions = [
+                { dir: [1, 0, 0],  faceNorm: [1, 0, 0],  quad: [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], uvs: [[0,0], [1,0], [1,1], [0,1]] }, // East
+                { dir: [-1, 0, 0], faceNorm: [-1, 0, 0], quad: [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]], uvs: [[0,0], [1,0], [1,1], [0,1]] }, // West
+                { dir: [0, 1, 0],  faceNorm: [0, 1, 0],  quad: [[0, 1, 1], [1, 1, 1], [1, 1, 0], [0, 1, 0]], uvs: [[0,0], [1,0], [1,1], [0,1]] }, // Top
+                { dir: [0, -1, 0], faceNorm: [0, -1, 0], quad: [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], uvs: [[0,0], [1,0], [1,1], [0,1]] }, // Bottom
+                { dir: [0, 0, 1],  faceNorm: [0, 0, 1],  quad: [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]], uvs: [[0,0], [1,0], [1,1], [0,1]] }, // South
+                { dir: [0, 0, -1], faceNorm: [0, 0, -1], quad: [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]], uvs: [[0,0], [1,0], [1,1], [0,1]] }  // North
+            ];
+
+            const hexToRgb = (hex) => {
+                const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+                return result ? {
+                    r: parseInt(result[1], 16) / 255,
+                    g: parseInt(result[2], 16) / 255,
+                    b: parseInt(result[3], 16) / 255
+                } : { r: 1, g: 1, b: 1 };
+            };
+
+            for (let x = 0; x < GRID_SIZE_X; x++) {
+                for (let y = 0; y < GRID_SIZE_Y; y++) {
+                    for (let z = 0; z < GRID_SIZE_Z; z++) {
+                        const blockType = getBlock(x, y, z);
+                        if (blockType === BLOCK_TYPES.AIR) continue;
+
+                        const isTransparent = blockType === BLOCK_TYPES.GLASS || blockType === BLOCK_TYPES.WATER;
+                        const config = BLOCK_CONFIG[blockType];
+                        const rgbColor = hexToRgb(config.color);
+
+                        for (const dirData of directions) {
+                            const nx = x + dirData.dir[0];
+                            const ny = y + dirData.dir[1];
+                            const nz = z + dirData.dir[2];
+
+                            const neighborBlock = getBlock(nx, ny, nz);
+                            let drawFace = false;
+
+                            if (neighborBlock === BLOCK_TYPES.AIR) {
+                                drawFace = true;
+                            } else {
+                                const neighborConfig = BLOCK_CONFIG[neighborBlock];
+                                if (neighborConfig && neighborConfig.opacity < 1.0 && !isTransparent) {
+                                    drawFace = true;
+                                } else if (isTransparent && neighborBlock !== blockType) {
+                                    drawFace = true;
+                                }
+                            }
+
+                            if (drawFace) {
+                                const posArray = isTransparent ? transPositions : solidPositions;
+                                const normArray = isTransparent ? transNormals : solidNormals;
+                                const colArray = isTransparent ? transColors : solidColors;
+                                const reflArray = isTransparent ? transReflectivities : solidReflectivities;
+                                const uvArray = isTransparent ? transUVs : solidUVs;
+
+                                const q = dirData.quad;
+                                const indices = [0, 1, 2, 0, 2, 3];
+
+                                for (const idx of indices) {
+                                    posArray.push(x + q[idx][0], y + q[idx][1], z + q[idx][2]);
+                                    normArray.push(...dirData.faceNorm);
+
+                                    let variantColor = { ...rgbColor };
+                                    
+                                    // Separating Grass block top from side dirt
+                                    if (blockType === BLOCK_TYPES.GRASS && dirData.faceNorm[1] < 0.5) {
+                                        const sideColor = hexToRgb(BLOCK_CONFIG[BLOCK_TYPES.DIRT].color);
+                                        variantColor = sideColor;
+                                    }
+
+                                    // Granular 3D noise variation for high end voxel detailing
+                                    const noiseSeed = (x * 12.9898 + y * 78.233 + z * 43.1235);
+                                    const noise = (Math.sin(noiseSeed) * 43758.5453) % 0.04;
+                                    colArray.push(
+                                        Math.max(0, Math.min(1, variantColor.r + noise)),
+                                        Math.max(0, Math.min(1, variantColor.g + noise)),
+                                        Math.max(0, Math.min(1, variantColor.b + noise))
+                                    );
+
+                                    reflArray.push(config.reflectivity);
+                                    uvArray.push(dirData.uvs[idx === 3 ? 3 : (idx > 2 ? idx - 1 : idx)][0], dirData.uvs[idx === 3 ? 3 : (idx > 2 ? idx - 1 : idx)][1]);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            const constructMesh = (positions, normals, colors, reflectivities, transparent) => {
+                const geometry = new THREE.BufferGeometry();
+                geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+                geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+                geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+                geometry.setAttribute('reflectivity', new THREE.Float32BufferAttribute(reflectivities, 1));
+
+                const material = new THREE.ShaderMaterial({
+                    vertexShader: `
+                        attribute float reflectivity;
+                        varying vec3 vNormal;
+                        varying vec3 vColor;
+                        varying vec3 vViewPosition;
+                        varying float vReflectivity;
+                        void main() {
+                            vColor = color;
+                            vReflectivity = reflectivity;
+                            vNormal = normalize(normalMatrix * normal);
+                            vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+                            vViewPosition = viewPosition.xyz;
+                            gl_Position = projectionMatrix * viewPosition;
+                        }
+                    `,
+                    fragmentShader: `
+                        varying vec3 vNormal;
+                        varying vec3 vColor;
+                        varying vec3 vViewPosition;
+                        varying float vReflectivity;
+                        uniform vec3 uLightDirection;
+                        uniform vec3 uSunColor;
+                        void main() {
+                            vec3 normal = normalize(vNormal);
+                            vec3 viewDir = normalize(-vViewPosition);
+                            
+                            float diffuseStrength = max(0.2, dot(normal, uLightDirection));
+                            vec3 diffuseLight = diffuseStrength * uSunColor + vec3(0.15);
+                            
+                            vec3 finalColor = vColor * diffuseLight;
+                            gl_FragColor = vec4(finalColor, vReflectivity);
+                        }
+                    `,
+                    uniforms: {
+                        uLightDirection: { value: new THREE.Vector3() },
+                        uSunColor: { value: new THREE.Color() }
+                    },
+                    vertexColors: true,
+                    transparent: transparent,
+                    depthWrite: !transparent,
+                    side: THREE.DoubleSide
+                });
+
+                return new THREE.Mesh(geometry, material);
+            };
+
+            if (solidPositions.length > 0) {
+                mainMesh = constructMesh(solidPositions, solidNormals, solidColors, solidReflectivities, false);
+                scene.add(mainMesh);
+            }
+            if (transPositions.length > 0) {
+                transparentMesh = constructMesh(transPositions, transNormals, transColors, transReflectivities, true);
+                scene.add(transparentMesh);
+            }
+        }
+
+        // ==========================================
+        // DYNAMIC MINECRAFT PLAYER MODEL GENERATION
+        // ==========================================
+        function createPlayerModel(colorHex) {
+            const group = new THREE.Group();
+            
+            const skinMat = new THREE.MeshLambertMaterial({ color: 0xe2a87e }); // Skin tone
+            const shirtMat = new THREE.MeshLambertMaterial({ color: colorHex || 0x059669 }); // Primary apparel color
+            const pantsMat = new THREE.MeshLambertMaterial({ color: 0x1e293b }); // Indigo pants
+            const shoesMat = new THREE.MeshLambertMaterial({ color: 0x0a0f1d }); // Dark shoes
+            const hairMat = new THREE.MeshLambertMaterial({ color: 0x3d1c02 }); // Dark brown hair
+
+            // 1. Head Group (with custom rotation pivot at bottom neck)
+            const headGroup = new THREE.Group();
+            headGroup.position.set(0, 1.35, 0);
+            
+            const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 0.28), skinMat);
+            headMesh.position.set(0, 0.14, 0); 
+            headGroup.add(headMesh);
+            
+            // Cute brown hair overlay
+            const hairMesh = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.08, 0.3), hairMat);
+            hairMesh.position.set(0, 0.25, 0.01);
+            headGroup.add(hairMesh);
+            
+            // Nose feature
+            const noseMesh = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 0.04), skinMat);
+            noseMesh.position.set(0, 0.1, 0.15);
+            headGroup.add(noseMesh);
+            
+            group.add(headGroup);
+
+            // 2. Torso (body capsule)
+            const torsoMesh = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.6, 0.18), shirtMat);
+            torsoMesh.position.set(0, 1.05, 0);
+            group.add(torsoMesh);
+
+            // 3. Left Arm Group (pivot at shoulder joint)
+            const leftArmGroup = new THREE.Group();
+            leftArmGroup.position.set(-0.23, 1.3, 0);
+            const leftArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.1), shirtMat);
+            leftArmMesh.position.set(0, -0.22, 0);
+            leftArmGroup.add(leftArmMesh);
+            group.add(leftArmGroup);
+
+            // 4. Right Arm Group
+            const rightArmGroup = new THREE.Group();
+            rightArmGroup.position.set(0.23, 1.3, 0);
+            const rightArmMesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.55, 0.1), shirtMat);
+            rightArmMesh.position.set(0, -0.22, 0);
+            rightArmGroup.add(rightArmMesh);
+            group.add(rightArmGroup);
+
+            // 5. Left Leg Group (pivot at hip joint)
+            const leftLegGroup = new THREE.Group();
+            leftLegGroup.position.set(-0.09, 0.75, 0);
+            const leftLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.65, 0.11), pantsMat);
+            leftLegMesh.position.set(0, -0.28, 0);
+            leftLegGroup.add(leftLegMesh);
+            
+            const leftShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.13), shoesMat);
+            leftShoe.position.set(0, -0.58, 0.01);
+            leftLegGroup.add(leftShoe);
+            group.add(leftLegGroup);
+
+            // 6. Right Leg Group
+            const rightLegGroup = new THREE.Group();
+            rightLegGroup.position.set(0.09, 0.75, 0);
+            const rightLegMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.65, 0.11), pantsMat);
+            rightLegMesh.position.set(0, -0.28, 0);
+            rightLegGroup.add(rightLegMesh);
+            
+            const rightShoe = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.07, 0.13), shoesMat);
+            rightShoe.position.set(0, -0.58, 0.01);
+            rightLegGroup.add(rightShoe);
+            group.add(rightLegGroup);
+
+            // Link references for quick structural animations in frame tick
+            group.parts = {
+                head: headGroup,
+                leftArm: leftArmGroup,
+                rightArm: rightArmGroup,
+                leftLeg: leftLegGroup,
+                rightLeg: rightLegGroup
+            };
+
+            return group;
+        }
+
+        function animateBodyLimbs(model, isMoving, isOnGround, delta) {
+            if (!model || !model.parts) return;
+            const p = model.parts;
+
+            if (isMoving && isOnGround) {
+                const swingFactor = 10;
+                const maxRange = 0.55;
+                const time = performance.now() * 0.001 * swingFactor;
+
+                // Sync alternating wave patterns
+                p.leftArm.rotation.x = Math.sin(time) * maxRange;
+                p.rightArm.rotation.x = -Math.sin(time) * maxRange;
+                p.leftLeg.rotation.x = -Math.sin(time) * maxRange;
+                p.rightLeg.rotation.x = Math.sin(time) * maxRange;
+            } else if (!isOnGround && !player.isFlying) {
+                // Suspended fall posture
+                p.leftArm.rotation.x = -0.3;
+                p.rightArm.rotation.x = -0.3;
+                p.leftLeg.rotation.x = 0.2;
+                p.rightLeg.rotation.x = -0.2;
+            } else {
+                // Smoothly decay/lerp skeletal limbs to neutral position
+                p.leftArm.rotation.x += (0 - p.leftArm.rotation.x) * 0.15;
+                p.rightArm.rotation.x += (0 - p.rightArm.rotation.x) * 0.15;
+                p.leftLeg.rotation.x += (0 - p.leftLeg.rotation.x) * 0.15;
+                p.rightLeg.rotation.x += (0 - p.rightLeg.rotation.x) * 0.15;
+            }
+        }
+
+        // ==========================================
+        // GRAPHICS & ENGINE INITIALIZATION
+        // ==========================================
+        function initEngine() {
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.012);
+
+            camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 140);
+            camera.position.copy(player.position);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+            // Depth targets for custom post-shaders SSAO/SSR calculations
+            depthTarget = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight);
+            depthTarget.texture.format = THREE.RGBAFormat;
+            depthTarget.texture.minFilter = THREE.NearestFilter;
+            depthTarget.texture.magFilter = THREE.NearestFilter;
+            depthTarget.depthTexture = new THREE.DepthTexture();
+            depthTarget.depthTexture.type = THREE.UnsignedShortType;
+
+            // Precision targeted wireframe outline builder
+            const outlineGeo = new THREE.BoxGeometry(1.01, 1.01, 1.01);
+            const outlineEdges = new THREE.EdgesGeometry(outlineGeo);
+            const outlineMat = new THREE.LineBasicMaterial({ color: 0x00ffcc, linewidth: 2.5 });
+            outlineBox = new THREE.LineSegments(outlineEdges, outlineMat);
+            outlineBox.visible = false;
+            scene.add(outlineBox);
+
+            // Construct our personal 3D Minecraft local body representation
+            localPlayerModel = createPlayerModel(localPlayerColor);
+            scene.add(localPlayerModel);
+
+            controls = new PointerLockControls(camera, document.body);
+            
+            const playBtn = document.getElementById('play-button');
+            const blocker = document.getElementById('blocker');
+            const hud = document.getElementById('hud');
+
+            playBtn.addEventListener('click', () => {
+                controls.lock();
+            });
+
+            controls.addEventListener('lock', () => {
+                blocker.classList.add('hidden');
+                hud.classList.remove('opacity-0');
+            });
+
+            controls.addEventListener('unlock', () => {
+                blocker.classList.remove('hidden');
+                hud.classList.add('opacity-0');
+            });
+
+            scene.add(controls.getObject());
+
+            // Render environmental dynamic skydome
+            const skyGeo = new THREE.SphereGeometry(120, 32, 15);
+            const skyMat = new THREE.ShaderMaterial({
+                vertexShader: `
+                    varying vec3 vWorldPosition;
+                    void main() {
+                        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+                        vWorldPosition = worldPosition.xyz;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vWorldPosition;
+                    uniform float uTime;
+                    void main() {
+                        vec3 dir = normalize(vWorldPosition);
+                        float height = max(0.0, dir.y);
+                        
+                        vec3 daySky = mix(vec3(0.08, 0.35, 0.75), vec3(0.5, 0.78, 0.95), height);
+                        vec3 nightSky = mix(vec3(0.01, 0.02, 0.08), vec3(0.03, 0.05, 0.15), height);
+                        vec3 sunsetSky = mix(vec3(0.85, 0.35, 0.15), vec3(0.2, 0.1, 0.3), height);
+                        
+                        vec3 finalSky;
+                        if (uTime < 0.25 || uTime > 0.75) {
+                            finalSky = nightSky;
+                        } else if (uTime >= 0.25 && uTime < 0.35) {
+                            float t = (uTime - 0.25) / 0.1;
+                            finalSky = mix(nightSky, sunsetSky, t);
+                        } else if (uTime >= 0.35 && uTime < 0.45) {
+                            float t = (uTime - 0.35) / 0.1;
+                            finalSky = mix(sunsetSky, daySky, t);
+                        } else if (uTime >= 0.55 && uTime < 0.65) {
+                            float t = (uTime - 0.55) / 0.1;
+                            finalSky = mix(daySky, sunsetSky, t);
+                        } else {
+                            float t = (uTime - 0.65) / 0.1;
+                            finalSky = mix(sunsetSky, nightSky, t);
+                        }
+
+                        float sunWeight = max(0.0, dot(dir, normalize(vec3(cos(uTime * 6.28), sin(uTime * 6.28), 0.2))));
+                        float moonWeight = max(0.0, dot(dir, normalize(vec3(-cos(uTime * 6.28), -sin(uTime * 6.28), 0.2))));
+                        
+                        if (sunWeight > 0.995) finalSky = vec3(1.0, 0.95, 0.85);
+                        if (moonWeight > 0.997) finalSky = vec3(0.9, 0.95, 1.0);
+
+                        gl_FragColor = vec4(finalSky, 1.0);
+                    }
+                `,
+                uniforms: {
+                    uTime: { value: timeOfDay }
+                },
+                side: THREE.BackSide
+            });
+            skyMesh = new THREE.Mesh(skyGeo, skyMat);
+            scene.add(skyMesh);
+
+            sunLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            scene.add(sunLight);
+
+            generateTerrain();
+            compileVoxelChunk();
+
+            // Safety landing spot player coordinates calculation
+            const startX = Math.floor(GRID_SIZE_X / 2);
+            const startZ = Math.floor(GRID_SIZE_Z / 2);
+            let startY = GRID_SIZE_Y - 1;
+            while (startY > 1 && getBlock(startX, startY - 1, startZ) === BLOCK_TYPES.AIR) {
+                startY--;
+            }
+            player.position.set(startX + 0.5, startY + 2.0, startZ + 0.5);
+            camera.position.copy(player.position);
+
+            initPostProcessing();
+            buildHotbarUI();
+            initInputListeners();
+
+            updateLoadingBar(100, "Voxel engine assembled successfully!");
+            setTimeout(() => {
+                document.getElementById('loading-screen').classList.add('opacity-0');
+                setTimeout(() => document.getElementById('loading-screen').style.display = 'none', 1000);
+            }, 500);
+
+            animate();
+        }
+
+        // ==========================================
+        // POST PROCESSING PIPELINE (SSAO & SSR)
+        // ==========================================
+        function initPostProcessing() {
+            composerMaterial = new THREE.ShaderMaterial({
+                vertexShader: `
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        gl_Position = vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec2 vUv;
+                    uniform sampler2D tColor;
+                    uniform sampler2D tDepth;
+                    uniform vec2 uResolution;
+                    uniform mat4 uProjectionMatrixInverse;
+                    uniform mat4 uProjectionMatrix;
+                    
+                    uniform bool uSSAOEnabled;
+                    uniform bool uSSREnabled;
+                    
+                    vec3 getViewPos(vec2 uv, float rawDepth) {
+                        float clipDepth = rawDepth * 2.0 - 1.0;
+                        vec4 clipPos = vec4(uv * 2.0 - 1.0, clipDepth, 1.0);
+                        vec4 viewPos = uProjectionMatrixInverse * clipPos;
+                        return viewPos.xyz / viewPos.w;
+                    }
+
+                    vec3 getNormalFromDepth(vec2 uv, float centerDepth, vec3 centerPos) {
+                        vec2 texel = 1.0 / uResolution;
+                        float dR = texture2D(tDepth, uv + vec2(texel.x, 0.0)).r;
+                        float dU = texture2D(tDepth, uv + vec2(0.0, texel.y)).r;
+                        vec3 posR = getViewPos(uv + vec2(texel.x, 0.0), dR);
+                        vec3 posU = getViewPos(uv + vec2(0.0, texel.y), dU);
+                        return normalize(cross(posR - centerPos, posU - centerPos));
+                    }
+
+                    float rand(vec2 co) {
+                        return fract(sin(dot(co.xy, vec2(12.9898, 78.233))) * 43758.5453);
+                    }
+
+                    void main() {
+                        vec4 sceneTexel = texture2D(tColor, vUv);
+                        vec3 color = sceneTexel.rgb;
+                        float reflectivity = sceneTexel.a; 
+
+                        float rawDepth = texture2D(tDepth, vUv).r;
+                        
+                        if (rawDepth >= 0.9999) {
+                            gl_FragColor = vec4(color, 1.0);
+                            return;
+                        }
+
+                        vec3 viewPos = getViewPos(vUv, rawDepth);
+                        vec3 normal = getNormalFromDepth(vUv, rawDepth, viewPos);
+
+                        float ao = 1.0;
+                        if (uSSAOEnabled) {
+                            float totalOcclusion = 0.0;
+                            const int SAMPLES = 12;
+                            float sampleRadius = 1.0; 
+
+                            for (int i = 0; i < SAMPLES; i++) {
+                                float fi = float(i);
+                                float angle = fi * 2.39996 + rand(vUv) * 6.28; 
+                                float dist = sqrt(fi + 0.5) / float(SAMPLES);
+                                vec2 offset = vec2(cos(angle), sin(angle)) * dist * 0.012;
+
+                                float sDepth = texture2D(tDepth, vUv + offset).r;
+                                vec3 sViewPos = getViewPos(vUv + offset, sDepth);
+                                vec3 sDir = sViewPos - viewPos;
+                                
+                                float distVal = length(sDir);
+                                float weight = max(0.0, dot(normal, normalize(sDir))) * smoothstep(0.0, 1.0, sampleRadius / distVal);
+                                
+                                if (distVal < sampleRadius && sDir.z > 0.02) {
+                                    totalOcclusion += weight;
+                                }
+                            }
+                            ao = max(0.3, 1.0 - (totalOcclusion / float(SAMPLES)) * 1.6);
+                        }
+
+                        color *= ao;
+
+                        if (uSSREnabled && reflectivity > 0.0) {
+                            vec3 viewDir = normalize(viewPos);
+                            vec3 reflectDir = reflect(viewDir, normal);
+                            
+                            if (reflectDir.z < -0.05) {
+                                vec3 rayPos = viewPos;
+                                float rayStep = 0.35;
+                                int maxSteps = 26;
+                                float hitFound = 0.0;
+
+                                for (int step = 0; step < 26; step++) {
+                                    rayPos += reflectDir * rayStep;
+                                    vec4 proj = uProjectionMatrix * vec4(rayPos, 1.0);
+                                    vec2 rayUv = (proj.xy / proj.w) * 0.5 + 0.5;
+
+                                    if (rayUv.x < 0.0 || rayUv.x > 1.0 || rayUv.y < 0.0 || rayUv.y > 1.0) break;
+
+                                    float sampledRawDepth = texture2D(tDepth, rayUv).r;
+                                    vec3 actualPos = getViewPos(rayUv, sampledRawDepth);
+
+                                    if (rayPos.z < actualPos.z + 0.1 && rayPos.z > actualPos.z - 0.9) {
+                                        float stepFade = 1.0 - (float(step) / float(maxSteps));
+                                        vec2 edgeFade = smoothstep(vec2(0.0), vec2(0.15), rayUv) * (1.0 - smoothstep(vec2(0.85), vec2(1.0), rayUv));
+                                        float totalFade = stepFade * edgeFade.x * edgeFade.y;
+                                        float fresnel = pow(1.0 - max(0.0, dot(normal, -viewDir)), 3.0);
+                                        float mixWeight = mix(reflectivity * 0.5, reflectivity, fresnel) * totalFade;
+
+                                        vec3 sampleColor = texture2D(tColor, rayUv).rgb;
+                                        color = mix(color, sampleColor, mixWeight);
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+
+                        gl_FragColor = vec4(color, 1.0);
+                    }
+                `,
+                uniforms: {
+                    tColor: { value: null },
+                    tDepth: { value: null },
+                    uResolution: { value: new THREE.Vector2(window.innerWidth, window.innerHeight) },
+                    uProjectionMatrixInverse: { value: new THREE.Matrix4() },
+                    uProjectionMatrix: { value: new THREE.Matrix4() },
+                    uSSAOEnabled: { value: postProcessingOptions.ssao },
+                    uSSREnabled: { value: postProcessingOptions.ssr }
+                }
+            });
+
+            const quadGeo = new THREE.PlaneGeometry(2, 2);
+            const quadMesh = new THREE.Mesh(quadGeo, composerMaterial);
+            
+            const postScene = new THREE.Scene();
+            const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+            postScene.add(quadMesh);
+
+            renderer.renderPostProcess = function() {
+                composerMaterial.uniforms.uProjectionMatrixInverse.value.copy(camera.projectionMatrixInverse);
+                composerMaterial.uniforms.uProjectionMatrix.value.copy(camera.projectionMatrix);
+                composerMaterial.uniforms.uSSAOEnabled.value = postProcessingOptions.ssao;
+                composerMaterial.uniforms.uSSREnabled.value = postProcessingOptions.ssr;
+
+                renderer.render(postScene, postCamera);
+            };
+
+            window.addEventListener('resize', () => {
+                const width = window.innerWidth;
+                const height = window.innerHeight;
+                
+                camera.aspect = width / height;
+                camera.updateProjectionMatrix();
+
+                renderer.setSize(width, height);
+                depthTarget.setSize(width, height);
+                composerMaterial.uniforms.uResolution.value.set(width, height);
+            });
+        }
+
+        // ==========================================
+        // PLAYER INPUTS & CROSSHAIR INTERACTION
+        // ==========================================
+        function initInputListeners() {
+            window.addEventListener('keydown', (e) => {
+                keysPressed[e.code] = true;
+                
+                if (e.code.startsWith('Digit') && e.code !== 'Digit0') {
+                    const idx = parseInt(e.code.replace('Digit', ''));
+                    if (idx >= 1 && idx <= 9) {
+                        selectBlockItem(idx);
+                    }
+                }
+
+                // Camera Mode perspective swap (Key 'C')
+                if (e.code === 'KeyC') {
+                    toggleCameraPerspective();
+                }
+
+                if (e.code === 'KeyF') {
+                    player.isFlying = !player.isFlying;
+                    player.velocity.set(0, 0, 0);
+                    showToast(player.isFlying ? "Creative Flight Mode: Engaged" : "Survival Physics: Engaged");
+                    
+                    const flyDot = document.getElementById('fly-dot');
+                    const flyBtn = document.getElementById('toggle-fly');
+                    if (player.isFlying) {
+                        flyDot.style.transform = 'translateX(20px)';
+                        flyBtn.classList.replace('bg-slate-700', 'bg-emerald-500');
+                    } else {
+                        flyDot.style.transform = 'translateX(0px)';
+                        flyBtn.classList.replace('bg-emerald-500', 'bg-slate-700');
+                    }
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keysPressed[e.code] = false;
+            });
+
+            window.addEventListener('contextmenu', (e) => e.preventDefault());
+
+            // Build & Destroy Action Controllers
+            window.addEventListener('mousedown', async (e) => {
+                if (!controls.isLocked) return;
+
+                const raycaster = new THREE.Raycaster();
+                raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+                const targets = [];
+                if (mainMesh) targets.push(mainMesh);
+                if (transparentMesh) targets.push(transparentMesh);
+
+                const intersects = raycaster.intersectObjects(targets);
+
+                if (intersects.length > 0) {
+                    const hit = intersects[0];
+                    const position = hit.point.clone();
+                    const normal = hit.face.normal.clone();
+
+                    if (e.button === 0) {
+                        // Left Click: Destroy Block (precision backtrack)
+                        const targetPos = position.add(normal.clone().multiplyScalar(-0.5));
+                        const bx = Math.floor(targetPos.x);
+                        const by = Math.floor(targetPos.y);
+                        const bz = Math.floor(targetPos.z);
+
+                        if (getBlock(bx, by, bz) !== BLOCK_TYPES.AIR) {
+                            const blockName = BLOCK_CONFIG[getBlock(bx, by, bz)].name;
+                            setBlock(bx, by, bz, BLOCK_TYPES.AIR);
+                            compileVoxelChunk();
+                            showToast(`Destroyed: ${blockName}`);
+
+                            // Sync block breakdown globally
+                            if (isMultiplayerOnline) {
+                                await uploadBlockEdit(bx, by, bz, BLOCK_TYPES.AIR);
+                            }
+                        }
+                    } else if (e.button === 2) {
+                        // Right Click: Build Block
+                        const targetPos = position.add(normal.clone().multiplyScalar(0.5));
+                        const bx = Math.floor(targetPos.x);
+                        const by = Math.floor(targetPos.y);
+                        const bz = Math.floor(targetPos.z);
+
+                        if (bx >= 0 && bx < GRID_SIZE_X && by >= 0 && by < GRID_SIZE_Y && bz >= 0 && bz < GRID_SIZE_Z) {
+                            // Player bounding collision check
+                            const pMinX = player.position.x - player.radius;
+                            const pMaxX = player.position.x + player.radius;
+                            const pMinY = player.position.y - player.height;
+                            const pMaxY = player.position.y + 0.2;
+                            const pMinZ = player.position.z - player.radius;
+                            const pMaxZ = player.position.z + player.radius;
+
+                            const isColliding = 
+                                bx >= Math.floor(pMinX) && bx <= Math.floor(pMaxX) &&
+                                by >= Math.floor(pMinY) && by <= Math.floor(pMaxY) &&
+                                bz >= Math.floor(pMinZ) && bz <= Math.floor(pMaxZ);
+
+                            if (!isColliding || activeSelectedBlock === BLOCK_TYPES.WATER) {
+                                setBlock(bx, by, bz, activeSelectedBlock);
+                                compileVoxelChunk();
+                                showToast(`Placed: ${BLOCK_CONFIG[activeSelectedBlock].name}`);
+
+                                // Sync block buildup globally
+                                if (isMultiplayerOnline) {
+                                    await uploadBlockEdit(bx, by, bz, activeSelectedBlock);
+                                }
+                            } else {
+                                showToast("Cannot place block: intersecting player bounds!");
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Settings hooks
+            document.getElementById('toggle-ssao').addEventListener('click', () => {
+                postProcessingOptions.ssao = !postProcessingOptions.ssao;
+                const dot = document.getElementById('ssao-dot');
+                const btn = document.getElementById('toggle-ssao');
+                if (postProcessingOptions.ssao) {
+                    dot.style.transform = 'translateX(20px)';
+                    btn.classList.replace('bg-slate-700', 'bg-emerald-500');
+                } else {
+                    dot.style.transform = 'translateX(0px)';
+                    btn.classList.replace('bg-emerald-500', 'bg-slate-700');
+                }
+            });
+
+            document.getElementById('toggle-ssr').addEventListener('click', () => {
+                postProcessingOptions.ssr = !postProcessingOptions.ssr;
+                const dot = document.getElementById('ssr-dot');
+                const btn = document.getElementById('toggle-ssr');
+                if (postProcessingOptions.ssr) {
+                    dot.style.transform = 'translateX(20px)';
+                    btn.classList.replace('bg-slate-700', 'bg-emerald-500');
+                } else {
+                    dot.style.transform = 'translateX(0px)';
+                    btn.classList.replace('bg-emerald-500', 'bg-slate-700');
+                }
+            });
+
+            document.getElementById('toggle-camera').addEventListener('click', () => {
+                toggleCameraPerspective();
+            });
+
+            document.getElementById('toggle-fly').addEventListener('click', () => {
+                window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+            });
+
+            const cycleSpeedSlider = document.getElementById('cycle-speed');
+            cycleSpeedSlider.addEventListener('input', (e) => {
+                postProcessingOptions.cycleSpeed = parseFloat(e.target.value);
+                document.getElementById('cycle-val').innerText = postProcessingOptions.cycleSpeed + 'x';
+            });
+        }
+
+        function toggleCameraPerspective() {
+            cameraPerspective = cameraPerspective === 'first' ? 'third' : 'first';
+            showToast(cameraPerspective === 'first' ? "Perspective: 1st Person" : "Perspective: 3rd Person");
+
+            const cameraDot = document.getElementById('camera-dot');
+            const cameraBtn = document.getElementById('toggle-camera');
+            if (cameraPerspective === 'third') {
+                cameraDot.style.transform = 'translateX(20px)';
+                cameraBtn.classList.replace('bg-slate-700', 'bg-emerald-500');
+            } else {
+                cameraDot.style.transform = 'translateX(0px)';
+                cameraBtn.classList.replace('bg-emerald-500', 'bg-slate-700');
+            }
+        }
+
+        // Highlight targeted voxel with precision wireframe
+        function updateOutlineTarget() {
+            if (!controls.isLocked) {
+                outlineBox.visible = false;
+                return;
+            }
+
+            const raycaster = new THREE.Raycaster();
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+
+            const targets = [];
+            if (mainMesh) targets.push(mainMesh);
+            if (transparentMesh) targets.push(transparentMesh);
+
+            const intersects = raycaster.intersectObjects(targets);
+
+            if (intersects.length > 0) {
+                const hit = intersects[0];
+                const position = hit.point.clone();
+                const normal = hit.face.normal.clone();
+
+                // Compute block position using face normal backtrack
+                const targetPos = position.add(normal.clone().multiplyScalar(-0.5));
+                const bx = Math.floor(targetPos.x);
+                const by = Math.floor(targetPos.y);
+                const bz = Math.floor(targetPos.z);
+
+                if (getBlock(bx, by, bz) !== BLOCK_TYPES.AIR) {
+                    // Offset by 0.5 to center wireframe on the block
+                    outlineBox.position.set(bx + 0.5, by + 0.5, bz + 0.5);
+                    outlineBox.visible = true;
+                    return;
+                }
+            }
+            outlineBox.visible = false;
+        }
+
+        function buildHotbarUI() {
+            const hotbarContainer = document.getElementById('hotbar');
+            hotbarContainer.innerHTML = '';
+
+            let counter = 1;
+            for (const key in BLOCK_CONFIG) {
+                const blockId = parseInt(key);
+                const config = BLOCK_CONFIG[key];
+
+                const hotbarCell = document.createElement('button');
+                hotbarCell.className = `w-14 h-14 rounded-2xl flex flex-col items-center justify-between p-1.5 border-2 transition-all cursor-pointer relative ${
+                    blockId === activeSelectedBlock ? 'border-emerald-500 bg-slate-800 scale-105 shadow-lg shadow-emerald-500/20' : 'border-slate-800 bg-slate-950/40 hover:bg-slate-900'
+                }`;
+                hotbarCell.id = `hotbar-item-${counter}`;
+                hotbarCell.innerHTML = `
+                    <div class="w-7 h-7 rounded-lg shadow-inner mt-0.5" style="background-color: ${config.color}; box-shadow: inset 0 2px 4px rgba(0,0,0,0.3)"></div>
+                    <span class="text-[9px] font-bold text-slate-400 select-none">${counter}</span>
+                `;
+
+                hotbarCell.addEventListener('click', () => {
+                    selectBlockItem(parseInt(hotbarCell.id.replace('hotbar-item-', '')));
+                });
+
+                hotbarContainer.appendChild(hotbarCell);
+                counter++;
+            }
+        }
+
+        function selectBlockItem(index) {
+            const blockKeys = Object.keys(BLOCK_CONFIG);
+            if (index > 0 && index <= blockKeys.length) {
+                activeSelectedBlock = parseInt(blockKeys[index - 1]);
+                buildHotbarUI();
+                showToast(`Selected Voxel: ${BLOCK_CONFIG[activeSelectedBlock].name}`);
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast-banner');
+            const txt = document.getElementById('toast-message');
+            txt.innerText = msg;
+            toast.style.transform = 'translateY(0px)';
+            toast.style.opacity = '1';
+
+            if (window.toastTimeout) clearTimeout(window.toastTimeout);
+            window.toastTimeout = setTimeout(() => {
+                toast.style.transform = 'translateY(40px)';
+                toast.style.opacity = '0';
+            }, 2000);
+        }
+
+        // ==========================================
+        // PLAYER PHYSICS & MOVEMENT ENGINE
+        // ==========================================
+        function checkCollisions(pos, size) {
+            const pMinX = pos.x - size.x / 2;
+            const pMaxX = pos.x + size.x / 2;
+            const pMinY = pos.y - size.y;
+            const pMaxY = pos.y + 0.15;
+            const pMinZ = pos.z - size.z / 2;
+            const pMaxZ = pos.z + size.z / 2;
+
+            for (let x = Math.floor(pMinX); x <= Math.floor(pMaxX); x++) {
+                for (let y = Math.floor(pMinY); y <= Math.floor(pMaxY); y++) {
+                    for (let z = Math.floor(pMinZ); z <= Math.floor(pMaxZ); z++) {
+                        const block = getBlock(x, y, z);
+                        if (block !== BLOCK_TYPES.AIR && block !== BLOCK_TYPES.WATER) {
+                            return true; 
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function updatePlayerMovement(delta) {
+            if (!controls.isLocked) return;
+
+            const camForward = new THREE.Vector3();
+            camera.getWorldDirection(camForward);
+            camForward.y = 0; 
+            camForward.normalize();
+
+            const camRight = new THREE.Vector3();
+            camRight.crossVectors(camForward, camera.up).normalize();
+
+            const moveDir = new THREE.Vector3();
+
+            if (keysPressed['KeyW']) moveDir.add(camForward);
+            if (keysPressed['KeyS']) moveDir.sub(camForward);
+            if (keysPressed['KeyD']) moveDir.add(camRight);
+            if (keysPressed['KeyA']) moveDir.sub(camRight);
+
+            moveDir.normalize();
+
+            const currentSpeed = player.isFlying ? player.speed.fly : player.speed.walk;
+            
+            player.velocity.x = moveDir.x * currentSpeed;
+            player.velocity.z = moveDir.z * currentSpeed;
+
+            if (player.isFlying) {
+                if (keysPressed['Space']) player.velocity.y = player.speed.fly;
+                else if (keysPressed['ShiftLeft']) player.velocity.y = -player.speed.fly;
+                else player.velocity.y = 0;
+            } else {
+                if (!player.isOnGround) {
+                    player.velocity.y -= 0.009 * (delta / 16.6); 
+                }
+                
+                player.velocity.y = Math.max(-0.45, player.velocity.y);
+
+                if (keysPressed['Space'] && player.isOnGround) {
+                    player.velocity.y = 0.165; 
+                    player.isOnGround = false;
+                }
+            }
+
+            const pSize = new THREE.Vector3(player.radius * 2, player.height, player.radius * 2);
+            
+            // X sliding collision detection
+            player.position.x += player.velocity.x * (delta / 16.6);
+            if (checkCollisions(player.position, pSize)) {
+                player.position.x -= player.velocity.x * (delta / 16.6);
+                player.velocity.x = 0;
+            }
+
+            // Z sliding collision detection
+            player.position.z += player.velocity.z * (delta / 16.6);
+            if (checkCollisions(player.position, pSize)) {
+                player.position.z -= player.velocity.z * (delta / 16.6);
+                player.velocity.z = 0;
+            }
+
+            // Y height collision loops
+            player.position.y += player.velocity.y * (delta / 16.6);
+            if (checkCollisions(player.position, pSize)) {
+                if (player.velocity.y < 0) {
+                    player.isOnGround = true;
+                }
+                player.position.y -= player.velocity.y * (delta / 16.6);
+                player.velocity.y = 0;
+            } else {
+                player.isOnGround = false;
+            }
+
+            // Void fallback safeguard
+            if (player.position.y < -15) {
+                player.position.set(GRID_SIZE_X / 2, GRID_SIZE_Y + 4, GRID_SIZE_Z / 2);
+                player.velocity.set(0, 0, 0);
+                showToast("Fell out of void: Safe respawn initiated.");
+            }
+
+            // --- CAMERA & AVATAR PERSPECTIVE ALIGNMENT ---
+            if (cameraPerspective === 'first') {
+                camera.position.copy(player.position);
+                if (localPlayerModel) localPlayerModel.visible = false;
+            } else {
+                // Third Person mode: perform a vector raycast backwards from player model to prevent block clipping
+                const targetFocus = player.position.clone().sub(new THREE.Vector3(0, 0.4, 0)); // Focus point around shoulder area
+                const camDir = new THREE.Vector3();
+                camera.getWorldDirection(camDir);
+                
+                const rayDir = camDir.clone().negate();
+                // Prevent extreme vertical flips
+                rayDir.y = Math.max(-0.5, Math.min(0.5, rayDir.y));
+                rayDir.normalize();
+
+                const raycaster = new THREE.Raycaster(targetFocus, rayDir);
+                const targets = [];
+                if (mainMesh) targets.push(mainMesh);
+                if (transparentMesh) targets.push(transparentMesh);
+
+                const intersects = raycaster.intersectObjects(targets);
+                let targetDist = 3.2; // Maximum optimal camera distance behind character
+
+                if (intersects.length > 0 && intersects[0].distance < targetDist) {
+                    targetDist = Math.max(0.6, intersects[0].distance - 0.25); // Cap distance inside narrow spots
+                }
+
+                const finalCameraPos = targetFocus.clone().add(rayDir.multiplyScalar(targetDist));
+                finalCameraPos.y += 0.55; // Slightly look downwards
+                camera.position.copy(finalCameraPos);
+
+                // Re-enable and update local character mesh positions
+                if (localPlayerModel) {
+                    localPlayerModel.visible = true;
+                    
+                    // Center local model at player's foot coordinates
+                    const feetPos = player.position.clone().sub(new THREE.Vector3(0, player.height, 0));
+                    localPlayerModel.position.copy(feetPos);
+
+                    // Re-orient player to match horizontal gaze heading
+                    const yaw = Math.atan2(camDir.x, camDir.z);
+                    localPlayerModel.rotation.y = yaw;
+
+                    // Nod head to look up/down matching current tilt pitch
+                    const pitch = Math.asin(camDir.y);
+                    localPlayerModel.parts.head.rotation.x = -pitch;
+                }
+            }
+
+            // Animate humanoid limbs
+            if (localPlayerModel) {
+                const isPlayerMoving = Math.abs(player.velocity.x) > 0.01 || Math.abs(player.velocity.z) > 0.01;
+                animateBodyLimbs(localPlayerModel, isPlayerMoving, player.isOnGround, delta);
+            }
+
+            document.getElementById('player-coords').innerText = 
+                `X: ${player.position.x.toFixed(1)} | Y: ${player.position.y.toFixed(1)} | Z: ${player.position.z.toFixed(1)}`;
+        }
+
+        // ==========================================
+        // DYNAMIC RENDERING & TICK TIMELINE LOOP
+        // ==========================================
+        function animate() {
+            requestAnimationFrame(animate);
+
+            const currentTime = performance.now();
+            const delta = Math.min(50, currentTime - lastTime); 
+            lastTime = currentTime;
+
+            frameCount++;
+            if (frameCount % 30 === 0) {
+                const fps = Math.round(1000 / delta);
+                document.getElementById('fps-counter').innerText = `${fps} FPS`;
+            }
+
+            // Sync with Multiplayer Cloud periodic updates
+            syncLocalPlayerStateToCloud();
+
+            // Interpolate remote player avatar updates for smooth visual transitions
+            for (const pid in otherPlayersMap) {
+                const op = otherPlayersMap[pid];
+                
+                // Track spatial velocity to trigger movement animations on remote avatars
+                const previousPos = op.mesh.position.clone();
+                op.mesh.position.lerp(op.targetPos, 0.15);
+                const isMoving = previousPos.distanceTo(op.mesh.position) > 0.01;
+
+                animateBodyLimbs(op.mesh, isMoving, true, delta);
+
+                // Rotations interpolations
+                const currentRotY = op.mesh.rotation.y;
+                let diff = op.targetRotY - currentRotY;
+                
+                // Normalize angle rotation wrap differences
+                while (diff < -Math.PI) diff += Math.PI * 2;
+                while (diff > Math.PI) diff -= Math.PI * 2;
+                op.mesh.rotation.y += diff * 0.15;
+            }
+
+            // Time of Day Dynamic Shifts
+            timeOfDay += 0.00012 * postProcessingOptions.cycleSpeed;
+            if (timeOfDay > 1.0) timeOfDay = 0.0;
+            skyMesh.material.uniforms.uTime.value = timeOfDay;
+
+            const angle = timeOfDay * Math.PI * 2;
+            const sunY = Math.sin(angle);
+            const sunX = Math.cos(angle);
+            const sunDir = new THREE.Vector3(sunX, sunY, 0.25).normalize();
+            sunLight.position.copy(sunDir);
+
+            let lightColor = new THREE.Color(0xffffff);
+            if (sunY < 0.1) {
+                const blend = Math.max(0.0, (sunY + 0.25) / 0.35);
+                lightColor.lerpColors(new THREE.Color(0x334466), new THREE.Color(0xec9a55), blend);
+                sunLight.intensity = Math.max(0.12, blend * 1.25);
+            } else {
+                sunLight.intensity = 1.25;
+            }
+
+            if (mainMesh && mainMesh.material.uniforms) {
+                mainMesh.material.uniforms.uLightDirection.value.copy(sunDir);
+                mainMesh.material.uniforms.uSunColor.value.copy(lightColor);
+            }
+            if (transparentMesh && transparentMesh.material.uniforms) {
+                transparentMesh.material.uniforms.uLightDirection.value.copy(sunDir);
+                transparentMesh.material.uniforms.uSunColor.value.copy(lightColor);
+            }
+
+            updatePlayerMovement(delta);
+            updateOutlineTarget();
+
+            // Dynamic camera-depth pass allocations
+            renderer.setRenderTarget(depthTarget);
+            renderer.clear();
+            renderer.render(scene, camera);
+
+            // Output Composer screen projection pass
+            renderer.setRenderTarget(null);
+            composerMaterial.uniforms.tColor.value = depthTarget.texture;
+            composerMaterial.uniforms.tDepth.value = depthTarget.depthTexture;
+            
+            renderer.renderPostProcess();
+        }
+    </script>
+</body>
+</html>
