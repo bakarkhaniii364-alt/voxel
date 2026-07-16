@@ -20,8 +20,8 @@ socket.on('init', (data) => {
     for (const [key, type] of data.modifiedBlocks) {
         gameStore.modifiedBlocks.set(key, type);
     }
-    // Force rerender initially
-    gameStore.emit();
+    // Force rerender initially (must use emitBlockChange so Terrain regenerates)
+    gameStore.emitBlockChange();
 });
 
 socket.on('playerJoin', (player) => {

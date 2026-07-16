@@ -54,7 +54,7 @@ export function Terrain({ playerPosition }: { playerPosition: [number, number, n
 
     generate();
 
-    const unsubscribe = gameStore.subscribe(() => {
+    const unsubscribe = gameStore.subscribeBlocks(() => {
         generate();
     });
     
@@ -150,7 +150,7 @@ export function Terrain({ playerPosition }: { playerPosition: [number, number, n
         const count = positionsArray.length > 0 ? positionsArray.length : 1; // Minimally 1 to avoid empty mesh errors
         return (
           <instancedMesh
-            key={`${type}-${count}`}
+            key={type}
             ref={(el) => { meshRefs.current[type] = el; }}
             args={[undefined, undefined, count]}
             material={mat}

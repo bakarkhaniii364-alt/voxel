@@ -26,7 +26,7 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
   const playerPosition = useRef(new THREE.Vector3(32, 15, 32));
   const velocity = useRef(new THREE.Vector3());
   const canJump = useRef(false);
-  const [isFlying, setIsFlying] = useState(false);
+  const isFlying = useRef(false);
   const [perspective, setPerspective] = useState<'first' | 'third'>('first');
   
   // Movement keys
@@ -66,7 +66,7 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
         case 'KeyS': moveBackward.current = true; break;
         case 'KeyD': moveRight.current = true; break;
         case 'Space': 
-          if (isFlying) {
+          if (isFlying.current) {
             moveUp.current = true;
           } else if (canJump.current) {
             velocity.current.y = JUMP_FORCE; 
@@ -74,10 +74,10 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
           }
           break;
         case 'ShiftLeft':
-          if (isFlying) moveDown.current = true;
+          if (isFlying.current) moveDown.current = true;
           break;
         case 'KeyF':
-          setIsFlying(prev => !prev);
+          isFlying.current = !isFlying.current;
           velocity.current.set(0, 0, 0);
           break;
         case 'KeyC':
@@ -140,7 +140,7 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
       document.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('mousedown', onClick);
     };
-  }, [camera, scene, isFlying]);
+  }, [camera, scene]);
 
   // Helper to check if a block is solid
   const isSolidBlock = (x: number, y: number, z: number) => {
@@ -212,12 +212,12 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
     if (moveLeft.current) moveDir.sub(right);
     moveDir.normalize();
 
-    const speed = isFlying ? 16 : 8;
+    const speed = isFlying.current ? 16 : 8;
 
     velocity.current.x = moveDir.x * speed;
     velocity.current.z = moveDir.z * speed;
 
-    if (isFlying) {
+    if (isFlying.current) {
       velocity.current.y = 0;
       if (moveUp.current) velocity.current.y = speed;
       if (moveDown.current) velocity.current.y = -speed;
@@ -226,7 +226,7 @@ export function Player({ setPlayerChunkPos }: { setPlayerChunkPos: (pos: [number
     }
 
     // 3. Apply position updates with AABB collision resolution
-    if (isFlying) {
+    if (isFlying.current) {
       playerPosition.current.x += velocity.current.x * delta;
       playerPosition.current.z += velocity.current.z * delta;
       playerPosition.current.y += velocity.current.y * delta;
